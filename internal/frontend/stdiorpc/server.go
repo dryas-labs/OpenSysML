@@ -1,6 +1,8 @@
 // Copyright 2025 Open‐MBEE Foundation. All rights reserved.
 // Use of this source code is governed by the LICENSE file.
 
+// Modified by DRYAS maintainers to register downstream stdio queries.
+
 // Package stdiorpc serves SysMLService over a pair of pipes rather than a
 // socket. The header framing is the one cmd/sysml-lsp already speaks
 // (Content-Length, then the body) and carries two body encodings: a JSON-RPC
@@ -114,7 +116,9 @@ func NewServer(impl pb.SysMLServiceServer) *Server {
 			return call(impl, ctx, dec, nil)
 		}
 	}
-	return &Server{methods: methods, impl: impl, writeStall: defaultWriteStall}
+	server := &Server{methods: methods, impl: impl, writeStall: defaultWriteStall}
+	registerDryas(server)
+	return server
 }
 
 // peerWriter hands answers to the peer in chunks, giving up on the session when the
