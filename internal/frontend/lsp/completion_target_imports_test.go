@@ -1,5 +1,6 @@
 //go:build !sysml_lsp_core
 
+// Modified by DRYAS maintainers to use the same filesystem names as the LSP client.
 package lsp
 
 import (
@@ -14,6 +15,7 @@ import (
 // payload imports is offered as its target exactly where naming it validates, however it is imported.
 func TestCompletionAtAUsagesTargetOffersImportedFeatures(t *testing.T) {
 	t.Parallel()
+	libName, userName := testDocPath("/tmp/l.sysml"), testDocPath("/tmp/user.sysml")
 	const lib = "package L {\n item def Fuel;\n item ext : Fuel;\n item spare : Fuel;\n}\n"
 	// Each form is what the user namespace writes, vis standing for its visibility, and what precedes it.
 	forms := []struct{ name, mid, imports string }{
@@ -42,15 +44,15 @@ func TestCompletionAtAUsagesTargetOffersImportedFeatures(t *testing.T) {
 						src := form.mid + where.before + strings.ReplaceAll(form.imports, "vis", vis) + where.between + decl + where.after
 						at := strings.Index(src, decl) + len(decl)
 						s := NewServer(model.NewWorkspace())
-						s.ws.Open("/tmp/l.sysml", []byte(lib), 1)
-						s.ws.Open("/tmp/user.sysml", []byte(src), 1)
-						labels := completionLabelsIn(t, s, "/tmp/user.sysml", src, decl, len(decl))
+						s.ws.Open(libName, []byte(lib), 1)
+						s.ws.Open(userName, []byte(src), 1)
+						labels := completionLabelsIn(t, s, userName, src, decl, len(decl))
 						for _, name := range []string{"ext", "spare"} {
 							ws := model.NewWorkspace(model.WithConformanceMode(diag.ConformanceStrict))
-							ws.Open("/tmp/l.sysml", []byte(lib), 1)
-							ws.Open("/tmp/user.sysml", []byte(src[:at]+name+src[at:]), 1)
+							ws.Open(libName, []byte(lib), 1)
+							ws.Open(userName, []byte(src[:at]+name+src[at:]), 1)
 							var errs []string
-							for _, d := range ws.Diagnostics("/tmp/user.sysml") {
+							for _, d := range ws.Diagnostics(userName) {
 								if d.Severity == diag.SeverityError {
 									errs = append(errs, d.Code+": "+d.Message)
 								}
@@ -76,13 +78,14 @@ func TestCompletionAtAUsagesTargetOffersImportedFeatures(t *testing.T) {
 // cycle, so the feature of that name further out is offered by the qualified name that finds it.
 func TestCompletionAtAUsagesTargetQualifiesWhatItsOwnNameHides(t *testing.T) {
 	t.Parallel()
+	probe := testDocPath("/tmp/probe.sysml")
 	for _, op := range []string{":>", "subsets"} {
 		t.Run(op, func(t *testing.T) {
 			decl := "item x " + op + " "
 			src := "package Probe { item def Fuel; item base : Fuel; item x : Fuel; part def P { " + decl + "; } }\n"
 			s := NewServer(model.NewWorkspace())
-			s.ws.Open("/tmp/probe.sysml", []byte(src), 1)
-			labels := completionLabelsIn(t, s, "/tmp/probe.sysml", src, decl, len(decl))
+			s.ws.Open(probe, []byte(src), 1)
+			labels := completionLabelsIn(t, s, probe, src, decl, len(decl))
 			if containsLabel(labels, "x") || !containsLabel(labels, "Probe::x") || !containsLabel(labels, "base") {
 				t.Fatalf("offers hold x = %v, Probe::x = %v, base = %v; want only the last two",
 					containsLabel(labels, "x"), containsLabel(labels, "Probe::x"), containsLabel(labels, "base"))
@@ -90,15 +93,15 @@ func TestCompletionAtAUsagesTargetQualifiesWhatItsOwnNameHides(t *testing.T) {
 			at := strings.Index(src, decl) + len(decl)
 			// After the qualifier the name is the segment left to write.
 			qualified := src[:at] + "Probe::" + src[at:]
-			s.ws.Open("/tmp/probe.sysml", []byte(qualified), 2)
-			labels = completionLabelsIn(t, s, "/tmp/probe.sysml", qualified, decl+"Probe::", len(decl+"Probe::"))
+			s.ws.Open(probe, []byte(qualified), 2)
+			labels = completionLabelsIn(t, s, probe, qualified, decl+"Probe::", len(decl+"Probe::"))
 			if !containsLabel(labels, "x") || containsLabel(labels, "Probe::x") || !containsLabel(labels, "base") {
 				t.Fatalf("after Probe:: offers hold x = %v, Probe::x = %v, base = %v; want x and base",
 					containsLabel(labels, "x"), containsLabel(labels, "Probe::x"), containsLabel(labels, "base"))
 			}
 			ws := model.NewWorkspace(model.WithConformanceMode(diag.ConformanceStrict))
-			ws.Open("/tmp/probe.sysml", []byte(src[:at]+"Probe::x"+src[at:]), 1)
-			for _, d := range ws.Diagnostics("/tmp/probe.sysml") {
+			ws.Open(probe, []byte(src[:at]+"Probe::x"+src[at:]), 1)
+			for _, d := range ws.Diagnostics(probe) {
 				if d.Severity == diag.SeverityError {
 					t.Errorf("Probe::x is refused: %s: %s", d.Code, d.Message)
 				}

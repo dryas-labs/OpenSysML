@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to preserve LSP fixture paths on Windows.
 package lsp
 
 import (
@@ -22,6 +23,7 @@ func interchangeFixture(t *testing.T) (proj, store string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	root = testDocPath(root)
 	return filepath.Join(root, "proj"), filepath.Join(root, "store")
 }
 

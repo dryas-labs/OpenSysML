@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to preserve LSP fixture paths on Windows.
 package lsp
 
 import (
@@ -18,7 +19,7 @@ func sysandFixture(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return root
+	return testDocPath(root)
 }
 
 func TestWorkspaceIndexesTheMembersOfAnInstalledArchive(t *testing.T) {

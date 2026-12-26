@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to use the same filesystem names as the LSP client.
 package lsp
 
 import (
@@ -23,7 +24,7 @@ func TestDidSaveWritesRecordAndCloseDemotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
+	dir := testDocPath(t.TempDir())
 	lib := filepath.Join(dir, "lib.sysml")
 	main := filepath.Join(dir, "main.sysml")
 	const libSource = "package Lib { part def Bus; }"
@@ -105,7 +106,7 @@ func TestHoverIntoARecordedDocumentShowsItsDocumentation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
+	dir := testDocPath(t.TempDir())
 	lib := filepath.Join(dir, "lib.sysml")
 	main := filepath.Join(dir, "main.sysml")
 	const libSource = "package Lib {\n\tpart def Bus {\n\t\tdoc /* The bus every satellite rides on. */\n\t}\n}\n"

@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to keep quoted import names intact.
 package model
 
 import (
@@ -517,12 +518,12 @@ func (nw *nameWalk) importOne(s *symbols.Scope, imp *ast.Import, prefix string, 
 			nw.add(prefix, written, sym, depth)
 			// An element imported by one of its own two names keeps both;
 			// an alias name belongs to the alias, not to its target.
-			if written == symbols.LastSegment(sym.Name) || written == sym.ShortName {
-				nw.add(prefix, symbols.LastSegment(sym.Name), sym, depth)
+			if written == symbols.MemberName(sym) || written == sym.ShortName {
+				nw.add(prefix, symbols.MemberName(sym), sym, depth)
 				nw.add(prefix, sym.ShortName, sym, depth)
 			}
 		} else {
-			nw.add(prefix, symbols.LastSegment(sym.Name), sym, depth)
+			nw.add(prefix, symbols.MemberName(sym), sym, depth)
 			nw.add(prefix, sym.ShortName, sym, depth)
 			// The descent resolves in each namespace it reaches, so what a
 			// type there declares as a supertype's member is named there too.

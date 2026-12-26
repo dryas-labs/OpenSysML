@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to expose declaration kinds and explicit types in document outlines.
 package lsp
 
 import (
@@ -8,6 +9,7 @@ import (
 	"go.lsp.dev/uri"
 
 	"github.com/Open-MBEE/OpenSysML/internal/semantic/symbols"
+	"github.com/Open-MBEE/OpenSysML/internal/syntax/ast"
 )
 
 // DocumentSymbol returns the hierarchical symbol tree for a document, a bundled
@@ -35,6 +37,7 @@ func walkDocumentSymbols(pos positions, scope *symbols.Scope) []protocol.Documen
 		}
 		ds := protocol.DocumentSymbol{
 			Name:           sym.Name,
+			Detail:         new(outlineDetail(sym)),
 			Kind:           lspSymbolKind(sym.Kind),
 			Range:          pos.rangeOf(sym.DeclSpan),
 			SelectionRange: pos.rangeOf(sym.DeclSpan),
@@ -50,6 +53,18 @@ func walkDocumentSymbols(pos positions, scope *symbols.Scope) []protocol.Documen
 		}
 	}
 	return out
+}
+
+// outlineDetail shows only types explicitly written on this declaration.
+func outlineDetail(sym *symbols.Symbol) string {
+	detail := sym.Notation()
+	if decl, ok := sym.Decl.(*ast.Usage); ok && decl.IsReference && !strings.HasPrefix(detail, "ref ") {
+		detail = "ref " + detail
+	}
+	if types := declaredTypeTexts(sym); len(types) > 0 {
+		detail += " : " + strings.Join(types, ", ")
+	}
+	return detail
 }
 
 // isUnnamedScope reports a scope no named member owns (an annotation's, branch's or loop's body,

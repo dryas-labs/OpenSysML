@@ -1,12 +1,18 @@
+// Modified by DRYAS maintainers to preserve LSP fixture paths on Windows.
 package lsp
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"testing"
 
 	"go.lsp.dev/uri"
 )
+
+// testDocPath uses the client's filesystem spelling, including the lower-case
+// drive letter of a file URI on Windows.
+func testDocPath(name string) string { return uri.File(name).FsPath() }
 
 // tempDocURI names a document in a directory of the test's own, so opening it
 // under no folder indexes that directory and never a shared one such as /tmp.
@@ -19,7 +25,7 @@ func tempDocURI(t testing.TB, name string) uri.URI {
 // a bare one in a directory of the test's own.
 func testDocURI(t testing.TB, name string) uri.URI {
 	t.Helper()
-	if filepath.IsAbs(name) {
+	if filepath.IsAbs(name) || path.IsAbs(name) {
 		u := uri.File(name)
 		requireTestOwnedDir(t, u)
 		return u

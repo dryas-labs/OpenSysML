@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers for imported names, comment boundaries and lazy documentation.
 package lsp
 
 import (
@@ -23,9 +24,23 @@ func (s *Server) Completion(ctx context.Context, params *protocol.CompletionPara
 
 	name := uriToName(params.TextDocument.URI)
 	doc := s.held(name)
+	var top []*symbols.Symbol
 	if doc != nil && doc.Scope != nil {
 		at := positionsOf(doc)
 		offset := at.offset(params.Position)
+		if completionInComment(doc.Content, offset) {
+			return &protocol.CompletionList{Items: []protocol.CompletionItem{}}, nil
+		}
+		if s.lazyCompletion() {
+			snapshot := s.ws.CompletionSnapshot(doc)
+			if snapshot == nil {
+				return nil, protocol.ErrContentModified
+			}
+			c.batch = &completionBatch{
+				document: doc, snapshot: snapshot, entries: map[int]completionEntry{},
+				offset: offset, wordStart: identStart(doc.Content, offset),
+			}
+		}
 		c.replaced = protocol.NewOptional(at.rangeOf(writtenName(doc.Content, offset)))
 		c.qualifier = at.rangeOf(writtenQualifier(doc.Content, offset))
 		c.segment = at.rangeOf(writtenSegment(doc.Content, offset))
@@ -33,6 +48,9 @@ func (s *Server) Completion(ctx context.Context, params *protocol.CompletionPara
 		c.quoted = insideQuotedName(doc.Content, offset)
 		scope := enclosingScope(doc.Scope, offset)
 		if path, ok := memberPathBefore(doc.Content, offset); ok {
+			if c.batch != nil {
+				c.batch.prefix = string(doc.Content[memberPathStart(doc.Content, offset):typedNameStart(doc.Content, offset)])
+			}
 			members := s.ws.MembersOnPath(scope, path, separatorBefore(doc.Content, typedNameStart(doc.Content, offset)) == 1)
 			// A qualified name in a calc usage's type position still names a
 			// query, so the package's members are filtered the same way.
@@ -52,7 +70,7 @@ func (s *Server) Completion(ctx context.Context, params *protocol.CompletionPara
 				c.addSymbol(s, sym)
 			}
 			c.addHeld(s)
-			return c.list(), nil
+			return s.finishCompletion(ctx, c)
 		}
 		// A declaration in a metadata annotation body redefines a feature of
 		// the metadata definition, so only its features are offered there. A
@@ -61,7 +79,7 @@ func (s *Server) Completion(ctx context.Context, params *protocol.CompletionPara
 			for _, sym := range s.ws.MetadataBodyMembers(body) {
 				c.addSymbol(s, sym)
 			}
-			return c.list(), nil
+			return s.finishCompletion(ctx, c)
 		}
 		// The type of a calc usage inside a document definition is a query, so
 		// only query definitions (and the packages qualifying one) are offered.
@@ -76,7 +94,7 @@ func (s *Server) Completion(ctx context.Context, params *protocol.CompletionPara
 					c.addSymbol(s, sym)
 				}
 			}
-			return c.list(), nil
+			return s.finishCompletion(ctx, c)
 		}
 		// Inside a query-typed calc usage, a binding names one of the query's
 		// parameters; its value resolves in the enclosing scope chain as usual.
@@ -90,7 +108,7 @@ func (s *Server) Completion(ctx context.Context, params *protocol.CompletionPara
 					for _, sym := range params {
 						c.addSymbol(s, sym)
 					}
-					return c.list(), nil
+					return s.finishCompletion(ctx, c)
 				}
 			}
 		}
@@ -144,6 +162,16 @@ func (s *Server) Completion(ctx context.Context, params *protocol.CompletionPara
 				beside = owner.Scope
 			}
 		}
+		top = s.ws.TopLevelSymbols(name)
+		if !c.usageTarget {
+			// A nearer import can shadow an outer declaration. Bind each spelling
+			// before the fallback walk offers declarations from incomplete syntax.
+			for _, candidate := range s.ws.CompletionCandidates(scope, top) {
+				if candidate.Sym != c.declaring {
+					c.addNamedSymbol(s, candidate.Name, candidate.Sym)
+				}
+			}
+		}
 		for ; scope != nil; scope = scope.Parent() {
 			if scope == beside || scope == flow && payload && redefining {
 				continue // a feature of the flow, or one beside the usage, is none to redefine
@@ -158,9 +186,10 @@ func (s *Server) Completion(ctx context.Context, params *protocol.CompletionPara
 				}
 			}
 		}
+	} else {
+		top = s.ws.TopLevelSymbols(name)
 	}
-
-	for _, sym := range s.ws.TopLevelSymbols(name) {
+	for _, sym := range top {
 		c.addSymbol(s, sym)
 	}
 	c.addHeld(s)
@@ -174,7 +203,7 @@ func (s *Server) Completion(ctx context.Context, params *protocol.CompletionPara
 				Detail: protocol.NewOptional("keyword"),
 			})
 		}
-		return c.list(), nil
+		return s.finishCompletion(ctx, c)
 	}
 	for _, kw := range source.Keywords() {
 		c.add(protocol.CompletionItem{
@@ -193,7 +222,7 @@ func (s *Server) Completion(ctx context.Context, params *protocol.CompletionPara
 		})
 	}
 
-	return c.list(), nil
+	return s.finishCompletion(ctx, c)
 }
 
 // addSpecializable offers what owner inherits that the usage may subset or, redefining, redefine; a name
@@ -237,6 +266,7 @@ func inheritedBy(owner, member *symbols.Symbol) bool {
 // inserts so a nearer declaration wins over an inherited or library name, while a
 // name spelling a keyword (`'part'`) and the keyword are each offered.
 type completionItems struct {
+	batch *completionBatch
 	seen  map[string]bool
 	items []protocol.CompletionItem
 	// declaring is the element whose own type or specialization target is being completed: never a candidate.
@@ -322,18 +352,26 @@ func (c *completionItems) addSymbol(s *Server, sym *symbols.Symbol) {
 		c.hidden[s.ws.NameOf(sym)] = true
 		return
 	}
-	if c.hidden[s.ws.NameOf(sym)] {
+	name := s.ws.NameOf(sym)
+	if c.hidden[name] {
 		return
 	}
 	if c.accepted != nil {
 		c.held = append(c.held, sym)
 		return
 	}
+	short := s.ws.ShortNameOf(sym)
+	// The native lookup may already have offered both spellings during ordinary completion.
+	if !c.usageTarget && c.seen[source.NameText(name)] && (short == "" || c.seen[source.NameText(short)]) {
+		return
+	}
 	item := protocol.CompletionItem{
 		Kind:   completionKind(sym.Kind),
 		Detail: protocol.NewOptional(s.completionDetail(sym)),
 	}
-	if doc := s.symbolDocumentation(sym); doc != nil {
+	if c.batch != nil {
+		defer c.bindCompletion(s, sym, len(c.items))
+	} else if doc := s.symbolDocumentation(sym); doc != nil {
 		item.Documentation = doc
 	}
 	named := c.addNamed
@@ -343,7 +381,6 @@ func (c *completionItems) addSymbol(s *Server, sym *symbols.Symbol) {
 	case qualifies:
 		named = c.addSegment
 	}
-	name := s.ws.NameOf(sym)
 	if shadowed {
 		if fqn := s.ws.FQNOf(sym); fqn != "" {
 			item.Label = fqn
@@ -356,7 +393,7 @@ func (c *completionItems) addSymbol(s *Server, sym *symbols.Symbol) {
 		return
 	}
 	named(item, name)
-	if short := s.ws.ShortNameOf(sym); short != "" && short != name {
+	if short != "" && short != name {
 		named(item, short)
 	}
 }
@@ -469,10 +506,16 @@ func (c *completionItems) addNamedSymbol(s *Server, label string, sym *symbols.S
 		Kind:   completionKind(sym.Kind),
 		Detail: protocol.NewOptional(s.completionDetail(sym)),
 	}
-	if doc := s.symbolDocumentation(sym); doc != nil {
+	if c.batch != nil {
+		defer c.bindCompletion(s, sym, len(c.items))
+	} else if doc := s.symbolDocumentation(sym); doc != nil {
 		item.Documentation = doc
 	}
-	c.addNamed(item, label)
+	if sym.Kind == symbols.SymbolPackage || sym.Kind == symbols.SymbolNamespace {
+		c.addSegment(item, label)
+	} else {
+		c.addNamed(item, label)
+	}
 }
 
 // list returns the items, each replacing the name written at the cursor with its own spelling.
@@ -563,16 +606,11 @@ func declaredTypeTexts(sym *symbols.Symbol) []string {
 		if rel == nil || rel.Kind != ast.RelTyping || rel.Target == nil {
 			continue
 		}
-		target := rel.Target
-		if fr, ok := target.(*ast.FeatureReference); ok {
-			target = fr.Name
-		}
-		if qn, ok := target.(*ast.QualifiedName); ok {
+		if text := ast.QualifiedNameText(ast.AsQualifiedName(rel.Target)); text != "" {
 			if rel.Conjugated {
-				texts = append(texts, "~"+qn.Text())
-			} else {
-				texts = append(texts, qn.Text())
+				text = "~" + text
 			}
+			texts = append(texts, text)
 		}
 	}
 	return texts

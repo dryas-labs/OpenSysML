@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to negotiate lazy completion documentation.
 package lsp
 
 import (
@@ -27,6 +28,7 @@ func (s *Server) Initialize(ctx context.Context, params *protocol.InitializePara
 		s.setCompletionMarkdown(clientRendersMarkdownCompletion(params.Capabilities))
 		s.setCrossDocument(clientAdvertises(params.Capabilities, CrossDocumentCapability))
 		s.mu.Lock()
+		s.completionResolve = clientResolvesCompletionDocumentation(params.Capabilities)
 		s.watchedFilesRegistration = clientRegistersWatchedFiles(params.Capabilities) &&
 			!clientAdvertises(params.Capabilities, WatchesFilesCapability)
 		s.mu.Unlock()
@@ -53,6 +55,7 @@ func (s *Server) Initialize(ctx context.Context, params *protocol.InitializePara
 			WorkspaceSymbolProvider: protocol.Boolean(true),
 			CompletionProvider: &protocol.CompletionOptions{
 				TriggerCharacters: []string{":", "."},
+				ResolveProvider:   new(true),
 			},
 			SignatureHelpProvider: &protocol.SignatureHelpOptions{
 				TriggerCharacters:   []string{"(", ","},

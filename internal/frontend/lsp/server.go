@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to retain bounded completion handles per session.
 package lsp
 
 import (
@@ -69,6 +70,8 @@ type Server struct {
 	// completionMarkdown records that the client advertised Markdown for
 	// completion item documentation.
 	completionMarkdown bool
+	completionResolve  bool
+	completionBatches  []*completionBatch
 	// crossDocument records that the client advertised CrossDocumentCapability.
 	crossDocument bool
 	// watchedFilesRegistration records that the client watches files for the
