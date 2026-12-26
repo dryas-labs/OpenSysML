@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to avoid duplicating import membership sets.
 package resolve
 
 import (
@@ -463,7 +464,7 @@ func (r *Resolver) enumerateImported(scope *symbols.Scope, imp *ast.Import, incl
 		r.enumCut++
 	}
 	admit := admission()
-	out := newElementList()
+	var out elementList
 	if imp.Kind == ast.ImportMembership {
 		// `import P::x` surfaces x itself; the recursive form adds its subtree.
 		// An import of an alias imports that membership, so the name it surfaces
@@ -484,30 +485,32 @@ func (r *Resolver) enumerateImported(scope *symbols.Scope, imp *ast.Import, incl
 		if !r.entersNamespace(target.Scope) {
 			return nil
 		}
-		r.appendNamespaceMembers(out, target, imp, admit, includeUnnamed)
-	}
-	if imp.IsRecursive {
-		r.appendSubtree(out, target, imp, admit, map[symbols.ElementKey]bool{}, includeUnnamed)
-	}
-	return out.elems
-}
-
-// appendNamespaceMembers adds the members of target a namespace import surfaces.
-func (r *Resolver) appendNamespaceMembers(out *elementList, target *symbols.Symbol, imp *ast.Import, admit func(*symbols.Symbol) bool, includeUnnamed bool) {
-	for _, sym := range r.namespaceChildren(target, imp, includeUnnamed) {
-		if admit(sym) {
-			out.add(sym)
+		for _, sym := range r.namespaceChildren(target, imp, includeUnnamed) {
+			if !admit(sym) {
+				continue
+			}
+			// namespaceChildren already deduplicated these. Only a recursive
+			// import needs to check descendants against the direct members.
+			if imp.IsRecursive {
+				out.add(sym)
+			} else {
+				out.elems = append(out.elems, sym)
+			}
 		}
 	}
+	if imp.IsRecursive {
+		r.appendSubtree(&out, target, imp, admit, &symbols.ElementSet{}, includeUnnamed)
+	}
+	return out.elems
 }
 
 // namespaceChildren lists the memberships of target imp takes (KerML 8.3.2.4.5): the declared ones,
 // then the ones only the index holds for a wildcard import or a restored library. Filters are not applied.
 func (r *Resolver) namespaceChildren(target *symbols.Symbol, imp *ast.Import, includeUnnamed bool) []*symbols.Symbol {
-	children := newElementList()
+	var children elementList
 	// Only an imported membership can be hidden (KerML 7.2.5.4): a namespace
 	// whose reachable members are all its own has no collisions to compute.
-	imported := r.declaredChildren(target, imp, includeUnnamed, children)
+	imported := r.declaredChildren(target, imp, includeUnnamed, &children)
 	if r.idx == nil {
 		return r.withoutHiddenMembers(target.Scope, r.withoutOwnedNames(target.Scope, children.elems, imported), imported)
 	}
@@ -565,9 +568,7 @@ func (r *Resolver) declaredChildren(target *symbols.Symbol, imp *ast.Import, inc
 	if includeUnnamed {
 		target.Scope.ForEachMember(owned)
 	} else {
-		for _, sym := range target.Scope.Members() {
-			owned(sym)
-		}
+		target.Scope.ForEachNamedMember(func(_ string, sym *symbols.Symbol) bool { return owned(sym) })
 	}
 	imported := false
 	r.reading(target.Scope, func() {
@@ -672,15 +673,13 @@ func (r *Resolver) withoutHiddenMembers(scope *symbols.Scope, syms []*symbols.Sy
 // appendSubtree adds the descendants of target a recursive import surfaces. The
 // walk descends through the members the import can see, as the lookup does: a
 // namespace it cannot surface hides its own contents too (see eachSubtreeMatch).
-func (r *Resolver) appendSubtree(out *elementList, target *symbols.Symbol, imp *ast.Import, admit func(*symbols.Symbol) bool, seen map[symbols.ElementKey]bool, includeUnnamed bool) {
+func (r *Resolver) appendSubtree(out *elementList, target *symbols.Symbol, imp *ast.Import, admit func(*symbols.Symbol) bool, seen *symbols.ElementSet, includeUnnamed bool) {
 	if target == nil || (target.Scope != nil && target.Scope.BodyLocal()) {
 		return
 	}
-	key := symbols.KeyOf(target)
-	if seen[key] {
+	if !seen.Add(symbols.KeyOf(target)) {
 		return
 	}
-	seen[key] = true
 	children := r.namespaceChildren(target, imp, includeUnnamed)
 	for _, sym := range children {
 		if admit(sym) {
@@ -782,23 +781,13 @@ func exposesInView(decl ast.Node) []*ast.Import {
 // index is one element, and the scope's symbol is kept since it is reached first.
 type elementList struct {
 	elems []*symbols.Symbol
-	seen  map[symbols.ElementKey]bool
-}
-
-func newElementList() *elementList {
-	return &elementList{seen: map[symbols.ElementKey]bool{}}
+	seen  symbols.ElementSet
 }
 
 func (l *elementList) add(sym *symbols.Symbol) {
-	if sym == nil {
-		return
+	if sym != nil && l.seen.Add(symbols.KeyOf(sym)) {
+		l.elems = append(l.elems, sym)
 	}
-	key := symbols.KeyOf(sym)
-	if l.seen[key] {
-		return
-	}
-	l.seen[key] = true
-	l.elems = append(l.elems, sym)
 }
 
 // localNameOf is the last segment of sym's name, i.e. the name it is a member under.

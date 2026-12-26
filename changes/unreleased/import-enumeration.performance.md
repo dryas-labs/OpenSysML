@@ -1,0 +1,1 @@
+- **Wildcard imports use less temporary memory.** Import enumeration tracks written declarations by document and span and avoids a redundant set when filtering nonrecursive imports.

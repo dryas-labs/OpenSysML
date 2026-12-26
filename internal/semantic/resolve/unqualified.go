@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to use compact import traversal sets.
 package resolve
 
 import (
@@ -1228,8 +1229,8 @@ func (r *Resolver) importPrefixAvailable(scope *symbols.Scope, imp *ast.Import, 
 // eachSubtreeMatch yields each element named name in the target namespace and its visible
 // descendants, nested re-exports included, until yield returns false.
 func (r *Resolver) eachSubtreeMatch(target *symbols.Symbol, name string, imp *ast.Import, admit, yield func(*symbols.Symbol) bool) {
-	out := newElementList()
-	r.appendSubtree(out, target, imp, admit, map[symbols.ElementKey]bool{}, false)
+	var out elementList
+	r.appendSubtree(&out, target, imp, admit, &symbols.ElementSet{}, false)
 	for _, sym := range out.elems {
 		if (localNameOf(sym) == name || r.shortNameOf(sym) == name) && !yield(sym) {
 			return
