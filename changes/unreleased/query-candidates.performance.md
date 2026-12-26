@@ -1,0 +1,1 @@
+- Exact element name and qualified name queries avoid building identities for unrelated declarations while retaining declaration order and effective names.

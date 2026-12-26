@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to avoid resolving identities for unrelated declarations.
 package grpc
 
 import (
@@ -168,6 +169,7 @@ func (s *Service) Query(ctx context.Context, req *pb.QueryRequest) (*pb.QueryRes
 	}
 	bindings := queryexec.Bindings{}
 	if !plan.Objects {
+		eval.keep = nameCandidates(parsed.Where, qctx)
 		candidates, err := eval.candidates(ctx, cached, parsed.Scope)
 		if gone := callerGone(ctx, err); gone != nil {
 			return nil, gone
@@ -446,6 +448,60 @@ func elementIDStatus(err error) error {
 type queryEval struct {
 	sc     *symbolfacts.Context
 	cached *CachedModel
+	keep   func(*symbols.Symbol) bool
+}
+
+// nameComparison accepts a positive name comparison, optionally qualified by
+// an exact metaclass. Other terms may need every row to diagnose an operand.
+func nameComparison(where querytranslate.Constraint) (querytranslate.Comparison, bool) {
+	if group, ok := where.(querytranslate.Conjunction); ok {
+		if len(group.Terms) == 2 {
+			for i, term := range group.Terms {
+				kind, ok := term.(querytranslate.TypeTest)
+				if ok && kind.Exact && !kind.Inverse && len(kind.Types) == 1 && corequery.IsMetamodelTypeName(kind.Types[0]) {
+					where = group.Terms[1-i]
+					break
+				}
+			}
+		}
+	}
+	c, ok := where.(querytranslate.Comparison)
+	return c, ok && !c.Inverse && len(c.Values) == 1 &&
+		(c.Operator == querytranslate.Equal || c.Operator == querytranslate.In) &&
+		(c.Property == QueryPropName || c.Property == QueryPropQualifiedName)
+}
+
+// nameCandidates narrows the source before resolving identities. The
+// translated query still decides every surviving row.
+func nameCandidates(where querytranslate.Constraint, qctx queryexec.Context) func(*symbols.Symbol) bool {
+	c, ok := nameComparison(where)
+	if !ok {
+		return nil
+	}
+	// A model-defined data type called Element may reject the source binding.
+	for _, target := range qctx.Index.LookupQualified("Element") {
+		if qctx.Model.IsDataType(target) {
+			return nil
+		}
+	}
+	want := c.Values[0]
+	return func(sym *symbols.Symbol) bool {
+		if c.Property == QueryPropName {
+			// Settle the owner's inheritance before resolving a derived name.
+			// Re-entering it through each redefinition can prevent memoization.
+			if sym.EffectiveName() {
+				qctx.Model.DirectSupertypes(sym.Owner())
+			}
+			if name, present := qctx.Model.EffectiveNamed(sym); present {
+				return name == want
+			}
+		} else if qctx.Index.GetFQN(sym) == want {
+			return true
+		}
+		// Leave the evaluator's reflective fallback intact for missing properties.
+		_, declared := sym.RelationshipDecl()
+		return declared || sym.Implicit != nil || sym.Expr != nil
+	}
 }
 
 // candidates returns the elements a query considers, in declaration order: every
@@ -582,7 +638,9 @@ func (w *elementWalk) visit(ctx context.Context, sym *symbols.Symbol) {
 		return
 	}
 	w.seen[sym] = true
-	if w.eval.identity(sym) != "" {
+	// Escaping a collision changes the spelling of a non-empty identity,
+	// never its presence. Only the result needs the exported spelling.
+	if (w.eval.keep == nil || w.eval.keep(sym)) && w.eval.sc.OwnIdentity(sym) != "" {
 		w.out = append(w.out, sym)
 	}
 	w.members(ctx, sym)
