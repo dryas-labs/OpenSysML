@@ -1,3 +1,5 @@
+// Modified by DRYAS maintainers to preserve mutually specializing feature types.
+
 // Package semantics provides the derived semantic model that validation
 // depth-C constraint checks rely on: a specialization/typing graph (with cycle
 // detection), and — in later increments — inherited-member resolution,
@@ -1451,7 +1453,7 @@ func (m *Model) withUsageBases(sym *symbols.Symbol, bases []*symbols.Symbol) []*
 	return bases
 }
 
-// mostSpecificTypes drops every type another one in the list specializes.
+// mostSpecificTypes drops only strict supertypes so mutually conforming types survive together.
 func (m *Model) mostSpecificTypes(types []*symbols.Symbol) []*symbols.Symbol {
 	if len(types) <= 1 {
 		return types
@@ -1460,7 +1462,7 @@ func (m *Model) mostSpecificTypes(types []*symbols.Symbol) []*symbols.Symbol {
 	for _, t := range types {
 		redundant := false
 		for _, other := range types {
-			if !symbols.SameElement(other, t) && m.Conforms(other, t) {
+			if !symbols.SameElement(other, t) && m.Conforms(other, t) && !m.Conforms(t, other) {
 				redundant = true
 				break
 			}

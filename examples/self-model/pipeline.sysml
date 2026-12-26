@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to model the element-scoped TypeCheckPass.
 // The analysis pipeline of OpenSysML itself: what each stage consumes and
 // produces, and the channels the artifacts travel over.
 package OpenSysMLArtifacts {
@@ -222,7 +223,10 @@ package OpenSysMLPipeline {
             attribute :>> goType = "DeferredKeeperPass";
             attribute :>> elementScoped = true;
         }
-        part typeCheck : TypeCheck { attribute :>> goType = "TypeCheckPass"; }
+        part typeCheck : TypeCheck {
+            attribute :>> goType = "TypeCheckPass";
+            attribute :>> elementScoped = true;
+        }
         part transitionGuards : TypeCheck {
             attribute :>> goType = "TransitionGuardPass";
             attribute :>> elementScoped = true;

@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to defer cross-feature conformance on partially linked documents.
 package passes
 
 import (
@@ -88,6 +89,10 @@ func (ec *exprChecker) checkElementConformance(valueScope *symbols.Scope, wants 
 
 // checkBoundFeature checks a value that names a feature by that feature's types.
 func (ec *exprChecker) checkBoundFeature(valueScope *symbols.Scope, wants []*symbols.Symbol, scalar bool, feature *symbols.Symbol, value ast.Node) {
+	// Structural compatibility depends on the full specialization graph.
+	if ec.recovery != nil {
+		return
+	}
 	gots := ec.featureValueTypes(feature)
 	if _, indexed := value.(*ast.IndexExpr); indexed {
 		// The value is the selected element, not the indexed feature.

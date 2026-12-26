@@ -1,0 +1,1 @@
+- **Independent type diagnostics remain visible after an unresolved name.** Mutually specializing types and the implicit type of a part end are preserved when computing feature types.

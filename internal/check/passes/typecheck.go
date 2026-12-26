@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to keep resolved typing errors after unrelated name failures.
 package passes
 
 import (
@@ -32,9 +33,18 @@ type TypeCheckPass struct{}
 
 func (TypeCheckPass) Level() PassLevel { return LevelType }
 
+// ElementScoped lets resolved relationships and expressions be checked independently.
+func (TypeCheckPass) ElementScoped() {}
+
 func (TypeCheckPass) Run(ctx *Context, name string, root *ast.RootNamespace) []diag.Diagnostic {
 	if ctx == nil || ctx.Index == nil || root == nil {
 		return nil
+	}
+	// A recovered syntax tree may not have the declarations needed for sound typing.
+	for _, d := range ctx.ParseDiagnostics {
+		if d.Blocking() {
+			return nil
+		}
 	}
 	rootScope := ctx.Index.DocumentRoot(name)
 	if rootScope == nil {
@@ -46,6 +56,9 @@ func (TypeCheckPass) Run(ctx *Context, name string, root *ast.RootNamespace) []d
 		resolver: ctx.Resolver(),
 		expr:     &exprChecker{resolver: ctx.Resolver(), model: model, lang: ctx.Kind},
 		lang:     ctx.Kind,
+	}
+	if ctx.DownstreamOfFailure(root) {
+		tc.expr.recovery = ctx
 	}
 	tc.expr.walkMembers = tc.walk
 	tc.walk(rootScope, root.Members)
@@ -388,6 +401,11 @@ func (tc *typeChecker) checkRelationships(scope *symbols.Scope, rels []*ast.Rela
 		if rel == nil || rel.Target == nil || semantics.IncludeUseCaseEcho(rels, i) {
 			continue
 		}
+		// With an incomplete graph, judge explicit typings only. Inherited and
+		// redefined features depend on relationships the resolver may still lack.
+		if ctx := tc.expr.recovery; ctx != nil && (rel.Kind != ast.RelTyping || ctx.DownstreamOfFailure(rel.Target)) {
+			continue
+		}
 		// Only a conjugated *typing* is a ConjugatedPortTyping (SysML.xtext:974); a
 		// KerML Conjugation relates any two Types (KerML §7.4) and demands no port.
 		conjugatedTyping := rel.Conjugated && rel.Kind == ast.RelTyping
@@ -404,7 +422,7 @@ func (tc *typeChecker) checkRelationships(scope *symbols.Scope, rels []*ast.Rela
 // declaration carrying it.
 func (tc *typeChecker) checkTypeTarget(scope *symbols.Scope, target ast.Node, relKind ast.RelationshipKind, decl declKind) {
 	targetSym, ok := tc.typeTargetSymbol(scope, target, relKind, decl)
-	if !ok {
+	if !ok || (tc.expr.recovery != nil && !isDefKind(targetSym.Kind)) {
 		return
 	}
 	if relKind == ast.RelRedefines || relKind == ast.RelSubsets || relKind == ast.RelReferences {

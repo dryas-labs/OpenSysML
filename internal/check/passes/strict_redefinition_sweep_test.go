@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to match the expected fixture path on Windows.
 package passes
 
 import (
@@ -23,7 +24,7 @@ func TestStrictRedefinitionCommittedModelSweep(t *testing.T) {
 		filepath.Join("..", "..", "..", "tests", "testdata"),
 		filepath.Join("..", "..", "..", "internal", "workspace", "libs", "stdlib"),
 	}
-	wantFile := filepath.Join("..", "..", "..", "tests", "testdata", "passes", "strict_redefinition_resolves_to_nothing.sysml")
+	wantFile := filepath.ToSlash(filepath.Join("..", "..", "..", "tests", "testdata", "passes", "strict_redefinition_resolves_to_nothing.sysml"))
 	corpusRoots := []string{
 		filepath.Join(roots[0], "pilot-corpora"),
 		filepath.Join(roots[0], "sysml-v2-training"),

@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to isolate expression diagnostics from unresolved inputs.
 package passes
 
 import (
@@ -19,6 +20,8 @@ import (
 // diagnostic is only produced when both the expected and the actual type are
 // known, so partial type information never yields a false positive.
 type exprChecker struct {
+	// recovery is set only when a lower tier failed in this document.
+	recovery *Context
 	resolver *resolve.Resolver
 	model    *semantics.Model
 	// lang is the document's language: KerML gives `[` no function to invoke.
@@ -1010,6 +1013,10 @@ func (ec *exprChecker) inferNodeInvocation(scope *symbols.Scope, e *ast.Invocati
 	args := semantics.InvocationArgs(e)
 	// Typed once, for selecting the overload, so nested errors report once.
 	argTypes := ec.argumentTypes(scope, e)
+	// A call's argument expressions are independent of an incomplete target or input signature.
+	if ec.recovery.DownstreamOfFailure(e) || (node != nil && ec.recovery.DownstreamOfFailure(node.Decl)) {
+		return semantics.PrimUnknown
+	}
 	if chain := semantics.ChainCallee(e); chain != nil {
 		return ec.inferChainInvocation(scope, e, chain, args, node)
 	}

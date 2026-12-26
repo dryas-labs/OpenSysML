@@ -1,11 +1,14 @@
 ### Static Expression Type Checking (KerML §7.4 Expressions, §8.3 Feature Values)
 
+<!-- Modified by DRYAS maintainers to record per-element typing diagnostics. -->
+
 Checked before execution, at the `type` validation tier. Every rule is one-sided:
 a diagnostic is reported only when both the expected and the actual type are
 known, so unmodelled types never produce a false positive.
 
 | Semantic Rule | Implementation | Test Case | Status |
 |--------------|----------------|-----------|--------|
+| After a name lookup fails, the checker still checks resolved declaration types, scalar bindings and call arguments. A failed type reference does not count as a second type. | `passes/typecheck.go` `TypeCheckPass`, `passes/typecheck_expr.go` `inferNodeInvocation`, `passes/one_type.go` `effectiveDeclaredTypes`, `passes/typecheck_value.go` `checkBoundFeature` | `TestResolvedTypingSurvivesOtherResolutionErrors`, `TestResolvedExpressionSurvivesOtherResolutionErrors`, `TestUnresolvedCallStillChecksItsArguments`, `TestPartialTypingDefersCrossFeatureConformance` | ⚠️ Approximate. Structural feature bindings wait for complete linking. Blocking parse errors still gate typing for the whole document. |
 | Scalar type lattice over `ScalarValues` | `semantics/exprtype.go` `PrimTypeOf`/`PrimConforms` | `typecheck_expr_test.go` | ✅ Faithful |
 | Feature value conforms to declared type | `passes/typecheck_expr.go` `exprChecker.checkBoundValue` | `TestExprBindStringToIntegerAttribute` | ✅ Faithful |
 | Arithmetic operand types (`+ - * / % **`) | `passes/typecheck_expr.go` `checkAddition`/`checkArithmetic` | `TestExprAddIntegerAndStringRejected` | ✅ Faithful (`+` over two Strings is concatenation, per `StringFunctions::'+'`; a String with a number is rejected at this tier, and `semantics.PrimConforms` widens numerics only, so neither is coerced to the other) |

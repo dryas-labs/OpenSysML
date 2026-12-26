@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to compare part ends using their implied types.
 package passes
 
 import (
@@ -126,8 +127,14 @@ func w10bIsOppositeEnd(ends []*symbols.Symbol, end, base *symbols.Symbol) bool {
 // w10bSameTypes reports whether a cross feature and its end have the same
 // types (KerML Feature::type), an untyped feature counting as typed by its kind's base.
 func (cc *constraintChecker) w10bSameTypes(cross, end *symbols.Symbol) bool {
-	crossTypes := cc.model.FeatureTypeSet(cross)
-	endTypes := cc.model.FeatureTypeSet(end)
+	types := func(feature *symbols.Symbol) []*symbols.Symbol {
+		if feature.Kind == symbols.SymbolPartUsage {
+			return cc.model.FeatureTypeSetWithImplied(feature)
+		}
+		return cc.model.FeatureTypeSet(feature)
+	}
+	crossTypes := types(cross)
+	endTypes := types(end)
 	if len(crossTypes) == 0 || len(endTypes) == 0 {
 		return true // nothing resolved to compare
 	}

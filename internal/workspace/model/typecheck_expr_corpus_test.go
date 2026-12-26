@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to verify the diagnostics of invalid sequence-index fixtures.
 package model
 
 import (
@@ -276,12 +277,17 @@ func TestExprTypeCheckStdlibFindingsNeedTheLibrary(t *testing.T) {
 	}
 }
 
-// TestExprTypeCheckNoExampleFalsePositives runs the same guard over the
-// well-formed models the repository ships as examples and runtime fixtures.
+// TestExprTypeCheckNoExampleFalsePositives checks examples and runtime fixtures.
+// Two negative runtime cases exercise the same index rules statically.
 func TestExprTypeCheckNoExampleFalsePositives(t *testing.T) {
+	runtimeRoot := filepath.Join("..", "..", "exec", "runtime", "testdata")
+	want := map[string]string{
+		filepath.Join(runtimeRoot, "conformance", "calc_sequence_index_non_integer.sysml"): "sequence index must be an Integer, found Rational",
+		filepath.Join(runtimeRoot, "conformance", "calc_sequence_index_zero.sysml"):        "sequence index counts from 1, found 0",
+	}
 	roots := []string{
 		filepath.Join("..", "..", "..", "examples"),
-		filepath.Join("..", "..", "exec", "runtime", "testdata"),
+		runtimeRoot,
 	}
 	subset := corpussubset.Must(t, "../../..")
 	ws := NewWorkspace()
@@ -308,13 +314,24 @@ func TestExprTypeCheckNoExampleFalsePositives(t *testing.T) {
 				return readErr
 			}
 			ws.Open(path, data, 1)
-			found = append(found, exprTypeDiagnostics(ws, path)...)
+			findings := exprTypeDiagnostics(ws, path)
+			if message, negative := want[path]; negative {
+				if len(findings) != 1 || findings[0] != path+": "+message {
+					t.Errorf("%s: got %v, want exactly %q", path, findings, message)
+				}
+				delete(want, path)
+			} else {
+				found = append(found, findings...)
+			}
 			ws.Close(path)
 			return nil
 		})
 		if err != nil {
 			t.Fatalf("walk %s: %v", root, err)
 		}
+	}
+	for path := range want {
+		t.Errorf("negative fixture was not checked: %s", path)
 	}
 	if len(found) != 0 {
 		t.Fatalf("expression type checker reported %d finding(s) in example models:\n%s",

@@ -2068,12 +2068,15 @@ None of this is spec compliance.
 
 ### Static Expression Type Checking (KerML §7.4 Expressions, §8.3 Feature Values)
 
+<!-- Modified by DRYAS maintainers to record per-element typing diagnostics. -->
+
 Checked before execution, at the `type` validation tier. Every rule is one-sided:
 a diagnostic is reported only when both the expected and the actual type are
 known, so unmodelled types never produce a false positive.
 
 | Semantic Rule | Implementation | Test Case | Status |
 |--------------|----------------|-----------|--------|
+| After a name lookup fails, the checker still checks resolved declaration types, scalar bindings and call arguments. A failed type reference does not count as a second type. | `passes/typecheck.go` `TypeCheckPass`, `passes/typecheck_expr.go` `inferNodeInvocation`, `passes/one_type.go` `effectiveDeclaredTypes`, `passes/typecheck_value.go` `checkBoundFeature` | `TestResolvedTypingSurvivesOtherResolutionErrors`, `TestResolvedExpressionSurvivesOtherResolutionErrors`, `TestUnresolvedCallStillChecksItsArguments`, `TestPartialTypingDefersCrossFeatureConformance` | ⚠️ Approximate. Structural feature bindings wait for complete linking. Blocking parse errors still gate typing for the whole document. |
 | Scalar type lattice over `ScalarValues` | `semantics/exprtype.go` `PrimTypeOf`/`PrimConforms` | `typecheck_expr_test.go` | ✅ Faithful |
 | Feature value conforms to declared type | `passes/typecheck_expr.go` `exprChecker.checkBoundValue` | `TestExprBindStringToIntegerAttribute` | ✅ Faithful |
 | Arithmetic operand types (`+ - * / % **`) | `passes/typecheck_expr.go` `checkAddition`/`checkArithmetic` | `TestExprAddIntegerAndStringRejected` | ✅ Faithful (`+` over two Strings is concatenation, per `StringFunctions::'+'`; a String with a number is rejected at this tier, and `semantics.PrimConforms` widens numerics only, so neither is coerced to the other) |
@@ -2589,6 +2592,8 @@ message set with a known-positive control.
 
 ### Duplicate Inherited Members, Usage Typing and KerML Specialization
 
+<!-- Modified by DRYAS maintainers to record cross-feature and mutual specialization typing. -->
+
 25 Xpect rows on two defects: the duplicate-inherited-member warning masking a set of
 unimplemented usage-typing and specialization constraints. The resolver's
 `checkInheritedAmbiguity` canonicalizes redefinition, so a name reached through two supertypes
@@ -2600,6 +2605,7 @@ the pass-tier producer). The library index cache keys records by build identity
 
 | Semantic Rule | Implementation | Test Case | Status |
 |--------------|----------------|-----------|--------|
+| Feature type derivation drops strict supertypes and retains mutually specializing definitions. A part end's owned cross feature inherits its implied part type (KerML §8.3.3.3.4, SysML §7.10). | `semantics/model.go` `mostSpecificTypes`, `semantics/crossing.go` `implicitCrossFeatureGenerals` | `TestMutualSpecializationDoesNotEraseFeatureTypes`, `TestCrossReferenceRetainsUntypedPartBase`, `TestPartUsageInheritsImplicitPartTypeAlongsideItemType` | ✅ Faithful |
 | A name reached through two supertypes is a duplicate only where two *distinct* features survive: one feature reached over two paths is one member, a redefinition hides what it redefines, and a nearer subtype's declaration supersedes its supertype's (KerML 8.3.3.1 Specialization, 8.4.3.2 Redefinition; `checkTypeDistinguishability`) | `passes/w9c_inherited_name_conflict.go`: candidates carry both the declaring type and the member, and `conflictingBases` drops a member another candidate redefines, a duplicate of the same member, and a candidate whose declaring type another candidate specializes | `passes/w11a_rules_test.go` `TestW11ADiamondRedefinitionIsNotDuplicate` (the `Vehicle`/`vehicle_b` diamond of `sysml-examples/Vehicle Example/Annex_A_VehicleViews.sysml`; the corpus family itself still reproduces from the resolver-tier producer, as noted above, so this guards the pass tier rather than measuring that family closed), `TestW11AImplicitValueTypingDiamond`, `passes/w9c_rules_test.go` | ✅ Faithful |
 | One warning per duplicated name, at the declaration; a referenced feature chain (`perform b.a;`, `exhibit s.sa;`, `event a.areal;`) is an owned feature of its own and repeats them at the chain (KerML 8.3.3.2 feature chaining) | `passes/w9c_inherited_name_conflict.go` `check`/`chainSpans`: names are reported individually and each conflict is reported at the declaration span and at every referenced chain | `passes/w11a_rules_test.go`, `passes/w10b_reference_bases_test.go` (now asserting the chain's own warning). Closes `ActionUsage_invalid.sysml.xt:61`, `StateUsage_invalid.sysml.xt:87`, `OccurrenceUsage_invalid.sysml.xt:59` | ✅ Faithful |
 | A feature's implicit `Base::DataValue` typing applies only where nothing else classifies it: a definition typing it, a subsetting or a redefinition supplies its type, but a *feature* typing it does not (KerML 8.4.2) | `passes/w9c_inherited_name_conflict.go` `libraryBases`/`typedByFeatureOnly` | `passes/w11a_rules_test.go` `TestW11AImplicitValueTypingDiamond`. Closes `AttributeUsage_invalid.sysml.xt:47,52` | ✅ Faithful |

@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to avoid counting failed references as additional types.
 package passes
 
 import (
@@ -63,12 +64,12 @@ func (tc *typeChecker) checkOneType(scope *symbols.Scope, d featureDecl) {
 }
 
 // effectiveDeclaredTypes counts the declared types plus the kind's implied base,
-// redundant supertypes dropped (KerML 1.1 §8.3.3.3.4); an unresolved one counts as its own.
+// redundant supertypes dropped (KerML 1.1 §8.3.3.3.4). Name failures have their own finding.
 func (tc *typeChecker) effectiveDeclaredTypes(scope *symbols.Scope, d featureDecl) int {
 	resolved := kindBases(tc.expr.model, tc.resolver, scope.MemberDeclaring(d.node), tc.lang == source.KindKerML)
 	unresolved := 0
 	for _, rel := range d.relationships {
-		if rel == nil || rel.Kind != ast.RelTyping {
+		if rel == nil || rel.Kind != ast.RelTyping || tc.expr.recovery.DownstreamOfFailure(rel.Target) {
 			continue
 		}
 		typ := tc.expr.resolveTarget(scope, rel.Target)

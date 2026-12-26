@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to preserve part-end typing on owned cross features.
 package semantics
 
 import (
@@ -93,15 +94,19 @@ func (m *Model) owningEndOf(sym *symbols.Symbol) *symbols.Symbol {
 	return end
 }
 
-// implicitCrossFeatureGenerals returns what an owned cross feature implicitly
-// specializes: its end's declared types, then the cross features of the ends its
-// end redefines (KerML 1.1 §8.3.3.3, checkFeatureOwnedCrossFeatureSpecialization).
+// An owned cross feature specializes its end's types and the cross features of redefined ends
+// (KerML 1.1 §8.3.3.3, checkFeatureOwnedCrossFeatureSpecialization).
 func (m *Model) implicitCrossFeatureGenerals(sym *symbols.Symbol) []*symbols.Symbol {
 	end := m.owningEndOf(sym)
 	if end == nil {
 		return nil
 	}
-	out := append([]*symbols.Symbol(nil), m.DeclaredFeatureTypes(end)...)
+	var out []*symbols.Symbol
+	if end.Kind == symbols.SymbolPartUsage {
+		out = m.FeatureTypeSetWithImplied(end)
+	} else {
+		out = append(out, m.DeclaredFeatureTypes(end)...)
+	}
 	redefined := append([]*symbols.Symbol(nil), m.RedefinedFeatures(end)...)
 	for _, general := range append(redefined, m.implicitEndRedefinitions(end)...) {
 		if !declaresEnd(general) {
