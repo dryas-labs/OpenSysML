@@ -9,6 +9,11 @@
 
 # OpenSysML MDK — Runtime Environment and Development Kit
 
+> Modified by DRYAS maintainers. This branch integrates the DRYAS engine extensions
+> with Open-MBEE v0.14.1. The badges below describe the upstream project.
+> See the downstream changes in [English](CHANGES.md) or [简体中文](CHANGES.zh-Hans.md)
+> and the [maintenance guide](docs/project/dryas-maintenance.md).
+
 [![CircleCI](https://dl.circleci.com/status-badge/img/gh/Open-MBEE/OpenSysML/tree/main.svg?style=shield)](https://dl.circleci.com/status-badge/redirect/gh/Open-MBEE/OpenSysML/tree/main)
 [![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=Open-MBEE_OpenSysML&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=Open-MBEE_OpenSysML)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=Open-MBEE_OpenSysML&metric=coverage)](https://sonarcloud.io/component_measures?id=Open-MBEE_OpenSysML&metric=coverage)

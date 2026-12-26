@@ -1,0 +1,1 @@
+- **DRYAS model queries and editor details.** The stdio transport supports inherited member, specialization and provenance queries. The language server offers visible imported names, resolves selected completion documentation and shows explicit types in document outlines.
