@@ -1,0 +1,1 @@
+- Building a list of annotated declarations now indexes newly registered members once when locating the owner of each prefix.

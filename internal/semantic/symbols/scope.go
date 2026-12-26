@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to share first-registration indexing with the builder.
 package symbols
 
 import (
@@ -397,6 +398,14 @@ func (s *Scope) MemberDeclaring(decl ast.Node) *Symbol {
 	return sym
 }
 
+func indexDeclarations(byDecl map[ast.Node]*Symbol, members []*Symbol) {
+	for _, sym := range members {
+		if sym.Decl != nil && byDecl[sym.Decl] == nil {
+			byDecl[sym.Decl] = sym
+		}
+	}
+}
+
 // loadDeclIndex returns the decl -> member index, building it on first use after
 // a change. The first registration of a declaration wins, as in a scan.
 func (s *Scope) loadDeclIndex() map[ast.Node]*Symbol {
@@ -406,14 +415,7 @@ func (s *Scope) loadDeclIndex() map[ast.Node]*Symbol {
 			return current.byDecl
 		}
 		built := make(map[ast.Node]*Symbol, len(s.members))
-		for _, sym := range s.members {
-			if sym.Decl == nil {
-				continue
-			}
-			if _, ok := built[sym.Decl]; !ok {
-				built[sym.Decl] = sym
-			}
-		}
+		indexDeclarations(built, s.members)
 		next := &scopeIndexes{byDecl: built}
 		if current != nil {
 			next.byName = current.byName

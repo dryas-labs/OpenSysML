@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to index prefix owners incrementally during construction.
 package symbols
 
 import (
@@ -20,6 +21,7 @@ func Build(root *ast.RootNamespace) *Scope {
 
 // buildMembers processes a member list into the given scope.
 func buildMembers(scope *Scope, members []ast.Node) {
+	var owners prefixOwners
 	for _, m := range members {
 		decl, vis := unwrapMember(m)
 		if decl == nil {
@@ -27,7 +29,7 @@ func buildMembers(scope *Scope, members []ast.Node) {
 		}
 		// Trivia (doc comments) is attached to the member wrapper m, not to the
 		// unwrapped inner decl; capture it here so the Symbol can carry it.
-		buildDecl(scope, decl, vis, m.LeadingTrivia())
+		owners.buildDecl(scope, decl, vis, m.LeadingTrivia())
 	}
 }
 
@@ -49,15 +51,34 @@ func unwrapMember(m ast.Node) (ast.Node, ast.Visibility) {
 	}
 }
 
+// prefixOwners follows one growing member list. The read-side index would be
+// invalidated by every registration, including the next annotated declaration.
+type prefixOwners struct {
+	indexed int
+	byDecl  map[ast.Node]*Symbol
+}
+
+func (o *prefixOwners) member(scope *Scope, decl ast.Node) *Symbol {
+	if len(scope.members) <= memberIndexThreshold {
+		return scope.MemberDeclaring(decl)
+	}
+	if o.byDecl == nil {
+		o.byDecl = make(map[ast.Node]*Symbol, len(scope.members))
+	}
+	indexDeclarations(o.byDecl, scope.members[o.indexed:])
+	o.indexed = len(scope.members)
+	return o.byDecl[decl]
+}
+
 // buildDecl registers a symbol (and child scope, where applicable) for a single
 // declaration node. trivia is the leading trivia captured from the member
 // wrapper before unwrap.
-func buildDecl(scope *Scope, decl ast.Node, vis ast.Visibility, trivia []ast.Trivia) {
+func (o *prefixOwners) buildDecl(scope *Scope, decl ast.Node, vis ast.Visibility, trivia []ast.Trivia) {
 	switch {
 	case buildNamespaceDecl(scope, decl, vis, trivia):
 	case buildBehaviorDecl(scope, decl, vis, trivia):
 	}
-	buildPrefixMetadata(scope, decl)
+	o.buildPrefixMetadata(scope, decl)
 }
 
 // buildNamespaceDecl registers a namespace, definition or usage
@@ -288,8 +309,9 @@ func buildBehaviorDecl(scope *Scope, decl ast.Node, vis ast.Visibility, trivia [
 		// declares two distinct actions, neither of them a member of the enclosing
 		// behavior. The condition is evaluated outside both branches, so it is not
 		// resolved against them.
+		var owners prefixOwners
 		for _, branch := range d.Branches() {
-			buildDecl(scope, branch, vis, trivia)
+			owners.buildDecl(scope, branch, vis, trivia)
 		}
 		return true
 	case *ast.IfBranchNode:
@@ -357,8 +379,9 @@ func buildStateNode(scope *Scope, d *ast.StateNode, vis ast.Visibility, trivia [
 	scope.AddChild(child)
 	// Substates and regions declare the names the state's own body refers to.
 	buildMembers(child, d.Substates)
+	var owners prefixOwners
 	for _, region := range d.Regions {
-		buildDecl(child, region, ast.VisibilityDefault, nil)
+		owners.buildDecl(child, region, ast.VisibilityDefault, nil)
 	}
 }
 
@@ -399,13 +422,13 @@ func DeclaredMetadataOf(sym *Symbol) (prefixes []*ast.PrefixMetadata, body []ast
 
 // buildPrefixMetadata registers each `#M` prefix of decl as a metadata usage the
 // annotated element owns (PrefixMetadataMember), after its body members.
-func buildPrefixMetadata(scope *Scope, decl ast.Node) {
+func (o *prefixOwners) buildPrefixMetadata(scope *Scope, decl ast.Node) {
 	prefixes := prefixMetadataOf(decl)
 	if len(prefixes) == 0 {
 		return
 	}
 	var owned *Scope
-	if annotated := scope.MemberDeclaring(decl); annotated != nil {
+	if annotated := o.member(scope, decl); annotated != nil {
 		owned = annotated.Scope
 	} else if len(ast.ActionNodePrefixes(decl)) > 0 {
 		// A bare loop or conditional declares no member: its own scope owns its user keywords.
