@@ -21,9 +21,15 @@ TARGETS = {
         "BatchGathersRefreshAfterDocumentChange|StrictRedefinitionLocalSlotDoesNotAllocate)"
     ),
     "./internal/frontend/lsp": "Test(DocumentSymbolPresentation|CompletionVisibleImportedName|CompletionRefreshesAfterImportEdits|CompletionThenTypingKeepsCrossFileNavigation|CompletionSuppressesCommentBodies|CompletionResumesOutsideCommentBodies|CompletionResolve|HoverIncludesOwnedDocumentation|HoverOwnedDocumentationPreservesFullTextAndOwnership|HoverReferencedOwnedDocumentationAcrossFiles|HoverIncludesCompleteBundledVoltageDocumentation)",
-    "./internal/frontend/grpc": "TestDryas",
+    "./internal/frontend/grpc": "Test(Dryas|QueryName)",
+    "./internal/frontend/symbolfacts": "TestImpliedPositionalLookupLeavesProjectLazy$",
     "./internal/frontend/stdiorpc": "Test(Serve|Dryas)",
-    "./internal/semantic/resolve": "Test(RootImportClashPreservesGlobalDeclaration|HiddenReexportPreservesIndependentImport|GlobalRootImportClash)",
+    "./internal/semantic/resolve": (
+        "Test(RootImportClashPreservesGlobalDeclaration|HiddenReexportPreservesIndependentImport|"
+        "GlobalRootImportClash|NamespaceEnumerationFiltersDistinctDeclarationsInOrder)"
+    ),
+    "./internal/semantic/naming": "TestPositional(RepeatedAndConflictingClaims|ClaimDepthUsesQuotedSegments)$",
+    "./internal/semantic/symbols": "Test(PrefixOwnersDuringBuild|ElementSetDistinguishesEveryKeyComponent)$",
     "./internal/semantic/identity": "TestProjectRefLookupIgnoresUnrelatedAnnotationValues$",
     "./internal/semantic/semantics": (
         "Test(PartUsageInheritsImplicitPartTypeAlongsideItemType|MutualSpecializationDoesNotEraseFeatureTypes|"
