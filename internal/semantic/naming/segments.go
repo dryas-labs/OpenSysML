@@ -1,3 +1,5 @@
+// Modified by DRYAS maintainers to scan positional segments without a slice.
+
 // Package naming derives the qualified names the export, the query API and the
 // symbol facts share: a declared name per segment, `@N` for an unnamed member.
 package naming
@@ -109,12 +111,16 @@ func PositionalSegment(segment string) bool {
 
 // IsPositionalIdentity reports whether a name contains a canonical `@N` segment.
 func IsPositionalIdentity(name string) bool {
-	for _, segment := range Segments(name) {
+	for {
+		segment, rest, more := CutSegment(name)
 		if PositionalSegment(segment) {
 			return true
 		}
+		if !more {
+			return false
+		}
+		name = rest
 	}
-	return false
 }
 
 // Qualify builds the qualified name of a member under the name it has, which the

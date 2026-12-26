@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to compact positional identity claims.
 package naming
 
 import (
@@ -28,6 +29,7 @@ func PositionalIdentities(index *symbols.Index, docs []Document, identifies func
 		return map[*symbols.Symbol]string{}, map[string]*symbols.Symbol{}
 	}
 	res := resolve.New(index)
+	res.Unhinted = true // Positional lookup does not report unresolved-name suggestions.
 	model := semantics.NewModel(res)
 	res.SetModel(model)
 	return positionalIdentities(docs, res, model, true, identifies)
@@ -88,9 +90,7 @@ func LibraryDocument(index *symbols.Index, name string, read func(name string) (
 }
 
 func positionalIdentities(docs []Document, res *resolve.Resolver, model *semantics.Model, resolveDocs bool, identifies func(*symbols.Symbol) bool) (map[*symbols.Symbol]string, map[string]*symbols.Symbol) {
-	positional := make(map[*symbols.Symbol]string)
-	byPositional := make(map[string]*symbols.Symbol)
-	candidates := make(map[string]map[*symbols.Symbol]bool)
+	candidates := make(positionalClaims)
 	// A model of several documents names each one's unnamed roots under it.
 	build := Build
 	if len(docs) > 1 {
@@ -99,7 +99,11 @@ func positionalIdentities(docs []Document, res *resolve.Resolver, model *semanti
 	for _, doc := range docs {
 		positionalCandidatesOf(doc, build, res, model, resolveDocs, identifies, candidates)
 	}
-	for _, candidate := range acceptedPositional(candidates) {
+	accepted := acceptedPositional(candidates)
+	positional := make(map[*symbols.Symbol]string, len(accepted))
+	// Reuse the claim table as the reverse index once conflicts have been resolved.
+	clear(candidates)
+	for _, candidate := range accepted {
 		sym := candidate.sym
 		owner := sym.Owner()
 		// A start marker's name is that of the member it starts at, so its position alone names it.
@@ -111,19 +115,31 @@ func positionalIdentities(docs []Document, res *resolve.Resolver, model *semanti
 			continue
 		}
 		positional[sym] = candidate.name
-		byPositional[candidate.name] = sym
+		candidates[candidate.name] = sym
 	}
-	return positional, byPositional
+	return positional, candidates
+}
+
+// A name has one claimant until a different symbol claims it, then it stays ambiguous.
+type positionalClaims map[string]*symbols.Symbol
+
+func (claims positionalClaims) add(name string, sym *symbols.Symbol) {
+	if prior, claimed := claims[name]; !claimed {
+		claims[name] = sym
+	} else if prior != sym {
+		claims[name] = nil
+	}
 }
 
 type positionalCandidate struct {
-	name string
-	sym  *symbols.Symbol
+	name  string
+	sym   *symbols.Symbol
+	depth int
 }
 
 // positionalCandidatesOf records, under each name the document derives, the
 // symbols claiming it.
-func positionalCandidatesOf(doc Document, build func(*source.SourceFile, *ast.RootNamespace, *semantics.Model, *identity.Table) (*Table, error), res *resolve.Resolver, model *semantics.Model, resolveDocs bool, identifies func(*symbols.Symbol) bool, candidates map[string]map[*symbols.Symbol]bool) {
+func positionalCandidatesOf(doc Document, build func(*source.SourceFile, *ast.RootNamespace, *semantics.Model, *identity.Table) (*Table, error), res *resolve.Resolver, model *semantics.Model, resolveDocs bool, identifies func(*symbols.Symbol) bool, candidates positionalClaims) {
 	if doc.File == nil || doc.Root == nil || doc.Scope == nil {
 		return
 	}
@@ -142,21 +158,19 @@ func positionalCandidatesOf(doc Document, build func(*source.SourceFile, *ast.Ro
 			return
 		}
 		seen[current] = true
-		for _, sym := range current.AllMembers() {
+		current.ForEachMember(func(sym *symbols.Symbol) bool {
 			if !positionalSymbol(sym, doc.File.Name(), identifies) {
-				continue
+				return true
 			}
 			// A name derived from the feature the symbol implicitly redefines (`Check::obj`) is one
 			// the index resolves to nothing; an `@N` address is apart from a declared `'@N'`.
 			name, ok := names.FQN[sym.Decl]
 			if !ok || !IsPositionalIdentity(name) && len(index.LookupQualified(name)) != 0 {
-				continue
+				return true
 			}
-			if candidates[name] == nil {
-				candidates[name] = make(map[*symbols.Symbol]bool)
-			}
-			candidates[name][sym] = true
-		}
+			candidates.add(name, sym)
+			return true
+		})
 		for _, child := range current.Children() {
 			walk(child)
 		}
@@ -175,23 +189,21 @@ func positionalSymbol(sym *symbols.Symbol, docName string, identifies func(*symb
 
 // acceptedPositional is every name exactly one symbol claims, shallowest
 // first and then by name.
-func acceptedPositional(candidates map[string]map[*symbols.Symbol]bool) []positionalCandidate {
+func acceptedPositional(candidates positionalClaims) []positionalCandidate {
 	accepted := make([]positionalCandidate, 0, len(candidates))
-	for name, claims := range candidates {
-		if len(claims) != 1 {
+	for name, sym := range candidates {
+		if sym == nil {
 			continue
 		}
-		for sym := range claims {
-			accepted = append(accepted, positionalCandidate{name: name, sym: sym})
+		depth := 1
+		for _, rest, more := CutSegment(name); more; _, rest, more = CutSegment(rest) {
+			depth++
 		}
+		accepted = append(accepted, positionalCandidate{name: name, sym: sym, depth: depth})
 	}
 	slices.SortFunc(accepted, func(a, b positionalCandidate) int {
-		aDepth, bDepth := len(Segments(a.name)), len(Segments(b.name))
-		if aDepth < bDepth {
-			return -1
-		}
-		if aDepth > bDepth {
-			return 1
+		if a.depth != b.depth {
+			return a.depth - b.depth
 		}
 		return strings.Compare(a.name, b.name)
 	})

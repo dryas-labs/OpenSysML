@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to reuse per-model positional indexes.
 package symbolfacts
 
 import (
@@ -60,8 +61,8 @@ func (p *Positional) derive() {
 		return
 	}
 	p.derived = true
-	p.bySym, p.byName = map[*symbols.Symbol]string{}, map[string]*symbols.Symbol{}
 	if p.index == nil || p.docs == nil {
+		p.bySym, p.byName = map[*symbols.Symbol]string{}, map[string]*symbols.Symbol{}
 		return
 	}
 	docs := p.docs()
@@ -69,11 +70,7 @@ func (p *Positional) derive() {
 	for _, doc := range docs {
 		out = append(out, naming.Document{File: doc.File, Root: doc.Root, Scope: doc.Scope})
 	}
-	p.name(out)
-}
-
-func (p *Positional) name(docs []naming.Document) {
-	p.keep(naming.PositionalIdentities(p.index, docs, p.identifies))
+	p.bySym, p.byName = naming.PositionalIdentities(p.index, out, p.identifies)
 }
 
 func (p *Positional) identifies(sym *symbols.Symbol) bool {
@@ -158,11 +155,14 @@ func (p *Positional) shadowsLibrary() bool {
 		if root == nil {
 			continue
 		}
-		for _, sym := range root.AllMembers() {
-			if sym.Name != "" && len(library.LookupQualified(sym.Name)) != 0 ||
-				sym.ShortName != "" && len(library.LookupQualified(sym.ShortName)) != 0 {
-				return true
-			}
+		var shadows bool
+		root.ForEachMember(func(sym *symbols.Symbol) bool {
+			shadows = sym.Name != "" && len(library.LookupQualified(sym.Name)) != 0 ||
+				sym.ShortName != "" && len(library.LookupQualified(sym.ShortName)) != 0
+			return !shadows
+		})
+		if shadows {
+			return true
 		}
 	}
 	return false
@@ -170,7 +170,7 @@ func (p *Positional) shadowsLibrary() bool {
 
 // Of is the positional identity of sym, empty when it has none.
 func (p *Positional) Of(sym *symbols.Symbol) string {
-	if p == nil || sym == nil {
+	if p == nil || sym == nil || sym.Implied() {
 		return ""
 	}
 	p.mu.Lock()
