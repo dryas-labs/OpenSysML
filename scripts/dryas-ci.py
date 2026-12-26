@@ -17,13 +17,19 @@ TARGETS = {
         "Test(PassesGolden|ImportedNameClash|Resolved(Typing|Expression)Survives|"
         "UnresolvedCallStillChecksItsArguments|PartialTypingDefersCrossFeatureConformance|"
         "BaseReachablePartCyclesRemainAccepted|IncludedUseCaseWithUnresolvedTypeIsNotClassified|"
-        "SpecifiedErrorStaysAroundInferredReliance)"
+        "SpecifiedErrorStaysAroundInferredReliance|BatchReusesSyntaxAcrossDocuments|"
+        "BatchGathersRefreshAfterDocumentChange|StrictRedefinitionLocalSlotDoesNotAllocate)"
     ),
     "./internal/frontend/lsp": "Test(DocumentSymbolPresentation|CompletionVisibleImportedName|CompletionRefreshesAfterImportEdits|CompletionThenTypingKeepsCrossFileNavigation|CompletionSuppressesCommentBodies|CompletionResumesOutsideCommentBodies|CompletionResolve|HoverIncludesOwnedDocumentation|HoverOwnedDocumentationPreservesFullTextAndOwnership|HoverReferencedOwnedDocumentationAcrossFiles|HoverIncludesCompleteBundledVoltageDocumentation)",
     "./internal/frontend/grpc": "TestDryas",
     "./internal/frontend/stdiorpc": "Test(Serve|Dryas)",
     "./internal/semantic/resolve": "Test(RootImportClashPreservesGlobalDeclaration|HiddenReexportPreservesIndependentImport|GlobalRootImportClash)",
-    "./internal/semantic/semantics": "Test(PartUsageInheritsImplicitPartTypeAlongsideItemType|MutualSpecializationDoesNotEraseFeatureTypes|CrossReferenceRetainsUntypedPartBase)",
+    "./internal/semantic/identity": "TestProjectRefLookupIgnoresUnrelatedAnnotationValues$",
+    "./internal/semantic/semantics": (
+        "Test(PartUsageInheritsImplicitPartTypeAlongsideItemType|MutualSpecializationDoesNotEraseFeatureTypes|"
+        "CrossReferenceRetainsUntypedPartBase|BatchGathers|AnnotationSitesFor|DeclaringLookup|"
+        "HasMemberNamedWhileDeclaring)"
+    ),
     "./internal/workspace/libs": "Test(StdlibConformance|SnapshotIndexMatchesFreshLoad)$",
     "./internal/workspace/model": "Test(ConnectorEndNamesResolve|ExprTypeCheckNoStdlibFalsePositives|ExprTypeCheckPublishedStdlibDefects|ExprTypeCheckNoExampleFalsePositives)$",
     "./internal/exec/runtime": "Test(MeasurementRefValues|MeasurementRefReport|QuantityCalculations|QuantityCalculationsReport|PointArithmetic|AdoptRebindsAnExtentWhenItsTypeNameIsShadowed)$",
