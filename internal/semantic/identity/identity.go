@@ -1,3 +1,5 @@
+// Modified by DRYAS maintainers to project only metadata used for identity and project scopes.
+
 // Package identity computes the effective repository identity of the symbols
 // of an analyzed model: the id of an element's IdentityMetadata::ElementId
 // annotation when it carries one, the normative UUID of a named standard
@@ -326,10 +328,7 @@ func (b *builder) infoOf(sym *symbols.Symbol) *Info {
 		info.Source, info.Language = fixedSource(lang), lang
 		info.EffectiveID, info.MembershipID = member.ID, member.OwningMembershipID
 	}
-	for _, site := range b.model.AnnotationSitesOf(sym) {
-		if site.TypeFQN != ElementIdFQN {
-			continue
-		}
+	for _, site := range b.model.AnnotationSitesFor(sym, ElementIdFQN) {
 		d := Declaration{About: site.About, Node: site.Node, Span: site.Span, Scope: site.Scope}
 		if id, ok := siteString(site, "id"); ok {
 			d.Declared = true
@@ -392,10 +391,7 @@ func (b *builder) scopeOf(sym *symbols.Symbol) *Scope {
 	}
 	b.known[sym] = true
 	var decls []ScopeDeclaration
-	for _, site := range b.model.AnnotationSitesOf(sym) {
-		if site.TypeFQN != ProjectRefFQN {
-			continue
-		}
+	for _, site := range b.model.AnnotationSitesFor(sym, ProjectRefFQN) {
 		d := ScopeDeclaration{Node: site.Node, Span: site.Span, Scope: site.Scope}
 		d.ProjectID, _ = siteString(site, "projectId")
 		d.Branch, _ = siteString(site, "branch")
@@ -421,12 +417,7 @@ func (b *builder) scopeOf(sym *symbols.Symbol) *Scope {
 
 // hasProjectRefSite reports a ProjectRef annotation among sym's sites.
 func hasProjectRefSite(model *semantics.Model, sym *symbols.Symbol) bool {
-	for _, site := range model.AnnotationSitesOf(sym) {
-		if site.TypeFQN == ProjectRefFQN {
-			return true
-		}
-	}
-	return false
+	return len(model.AnnotationSitesFor(sym, ProjectRefFQN)) != 0
 }
 
 // enclosingSymbol is the declaration sym is nested in, or nil at a root.
@@ -592,13 +583,11 @@ func (b *builder) identityAnnotation(scope *symbols.Scope, node ast.Node) bool {
 	for _, target := range targets {
 		nodes, ok := b.identitySites[target]
 		if !ok {
-			for _, site := range b.model.AnnotationSitesOf(target) {
-				if site.TypeFQN == ElementIdFQN || site.TypeFQN == ProjectRefFQN {
-					if nodes == nil {
-						nodes = map[ast.Node]bool{}
-					}
-					nodes[site.Node] = true
+			for _, site := range b.model.AnnotationSitesFor(target, ElementIdFQN, ProjectRefFQN) {
+				if nodes == nil {
+					nodes = map[ast.Node]bool{}
 				}
+				nodes[site.Node] = true
 			}
 			b.identitySites[target] = nodes
 		}

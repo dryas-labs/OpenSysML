@@ -1,0 +1,1 @@
+- **Identity checks copy values only for the metadata types they read.** Element IDs and project references retain their original order, locations and recorded values.

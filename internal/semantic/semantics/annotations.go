@@ -1,8 +1,10 @@
+// Modified by DRYAS maintainers to filter annotation sites before copying their values.
 package semantics
 
 import (
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/Open-MBEE/OpenSysML/internal/semantic/symbols"
@@ -283,19 +285,25 @@ type AnnotationSite struct {
 	Values []symbols.AnnotationValueFacts
 }
 
-// AnnotationSitesOf returns the metadata annotating sym with the nodes stating
-// it, inline annotations first and `about`-form ones after, each in
-// declaration order. An annotation a recorded document states, on its own
-// declaration or `about` an element elsewhere, has no node: its record carries
-// the type, values and span, not the tree.
+// AnnotationSitesOf returns inline annotations followed by about-form annotations,
+// each in declaration order. Recorded sites retain their span and values with no node.
 func (m *Model) AnnotationSitesOf(sym *symbols.Symbol) []AnnotationSite {
+	return m.AnnotationSitesFor(sym)
+}
+
+// AnnotationSitesFor preserves the order of AnnotationSitesOf, copying values only
+// for exact metadata type names. An empty filter selects all sites.
+func (m *Model) AnnotationSitesFor(sym *symbols.Symbol, typeFQNs ...string) []AnnotationSite {
+	if m == nil || m.resolver == nil || sym == nil {
+		return nil
+	}
 	var out []AnnotationSite
 	for _, a := range m.annotationsOf(sym) {
-		var typFQN string
-		if a.typ != nil {
-			typFQN = m.fqnOf(a.typ)
+		if a.node == nil && !a.recorded {
+			continue
 		}
-		if typFQN == "" || (a.node == nil && !a.recorded) {
+		typFQN := m.annotationTypeName(a.typ, typeFQNs)
+		if typFQN == "" {
 			continue
 		}
 		site := AnnotationSite{TypeFQN: typFQN, Node: a.node, Span: a.span, Scope: a.scope, About: a.about}
@@ -306,6 +314,39 @@ func (m *Model) AnnotationSitesOf(sym *symbols.Symbol) []AnnotationSite {
 		out = append(out, site)
 	}
 	return out
+}
+
+// annotationTypeName matches the owner chain without allocating a name for
+// every unrelated annotation. A quoted leaf may itself contain "::".
+func (m *Model) annotationTypeName(typ *symbols.Symbol, names []string) string {
+	if typ == nil {
+		return ""
+	}
+	if len(names) == 0 {
+		return m.fqnOf(typ)
+	}
+	if m.resolver.Index() == nil {
+		if slices.Contains(names, typ.Name) {
+			return typ.Name
+		}
+		return ""
+	}
+	for _, name := range names {
+		parent, ok := strings.CutSuffix(name, typ.Name)
+		if !ok {
+			continue
+		}
+		if parent != "" {
+			parent, ok = strings.CutSuffix(parent, "::")
+			if !ok || parent == "" {
+				continue
+			}
+		}
+		if symbols.FQNIs(typ, parent, typ.Name) {
+			return name
+		}
+	}
+	return ""
 }
 
 // MetadataBinding is one feature an annotation body binds: the value it is bound
