@@ -1,0 +1,1 @@
+- **Strict redefinition checks can stop at the first visible match.** Direct declarations use their local bindings and inherited names still follow the declaring member view.

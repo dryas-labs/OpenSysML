@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to use a short-circuiting declaring-view lookup.
 package passes
 
 import (
@@ -399,13 +400,8 @@ func (c *strictRedefinitionChecker) chainedBaseFeature(types []*symbols.Symbol, 
 // resolvesIn checks the declaring member view, which suspends the mask the clause itself causes.
 func (c *strictRedefinitionChecker) resolvesIn(types []*symbols.Symbol, sym *symbols.Symbol, member string) bool {
 	for _, typ := range types {
-		if typ == nil {
-			continue
-		}
-		for _, m := range c.model.MembersOfDeclaring(typ, sym) {
-			if m.Name == member || m.ShortName == member {
-				return true
-			}
+		if c.model.HasMemberNamedWhileDeclaring(typ, sym, member) {
+			return true
 		}
 	}
 	return false

@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to avoid materializing member lists for declaring-name checks.
 package semantics
 
 import (
@@ -35,6 +36,33 @@ func (m *Model) MembersOfIncludingRedefined(sym *symbols.Symbol) []*symbols.Symb
 // written — stands for every redefinition sym declares.
 func (m *Model) MembersOfDeclaring(sym, declaring *symbols.Symbol) []*symbols.Symbol {
 	return m.membersOf(sym, memberViewDeclaring, declaring)
+}
+
+// HasMemberNamedWhileDeclaring reports whether a member of MembersOfDeclaring
+// has the given name or short name. An empty name never identifies a member.
+func (m *Model) HasMemberNamedWhileDeclaring(sym, declaring *symbols.Symbol, name string) bool {
+	if m == nil || m.resolver == nil || sym == nil || name == "" {
+		return false
+	}
+	sym = m.resolver.AliasedElement(sym)
+	defer m.own(sym).LeaveDoc()
+
+	// A directly declared name cannot be masked by inheritance. Leave borrowed
+	// names and misses to the declaring view, including its provisional reads.
+	if sym.Scope != nil {
+		for _, local := range sym.Scope.LookupLocalAll(name) {
+			if local != nil && local.Naming == symbols.NamedByDeclaration &&
+				(local.Name == name || local.ShortName == name) && !NotYetMember(local, declaring) {
+				return true
+			}
+		}
+	}
+	found := false
+	m.eachMember(sym, memberViewDeclaring, declaring, func(s *symbols.Symbol) bool {
+		found = s != nil && (s.Name == name || s.ShortName == name)
+		return !found
+	})
+	return found
 }
 
 // RestatesDirection reports whether declaring (nil when it declares no name), redefining general as sym
@@ -179,12 +207,13 @@ func (m *Model) eachMember(sym *symbols.Symbol, view memberView, declaring *symb
 		if scope == nil || stopped {
 			return
 		}
-		for _, key := range scope.MemberNames() {
+		keys := scope.MemberNames()
+		for _, key := range keys {
 			if seenName[key] {
 				continue // masked by a closer declaration
 			}
 			for _, s := range scope.LookupLocalAll(key) {
-				if !m.resolver.BindsName(s) {
+				if s == nil || !m.resolver.BindsName(s) {
 					continue // a derived name its target does not supply
 				}
 				if !inherited && view.pending() && NotYetMember(s, declaring) {
@@ -250,7 +279,7 @@ func (m *Model) eachMember(sym *symbols.Symbol, view memberView, declaring *symb
 		for _, name := range positional {
 			seenName[name] = true
 		}
-		for _, key := range scope.MemberNames() {
+		for _, key := range keys {
 			for _, s := range scope.LookupLocalAll(key) {
 				// A `first x;` marker is a Membership of x and hides no x.
 				if seenSym[s] && !isStartMarker(s) {
@@ -262,6 +291,9 @@ func (m *Model) eachMember(sym *symbols.Symbol, view memberView, declaring *symb
 	}
 
 	collect(sym.Scope, false)
+	if stopped {
+		return
+	}
 	if sym.Scope == nil {
 		// A flow's end declares no body, and the feature it owns is its member all the same.
 		for _, s := range m.impliedNamedMembers(sym) {
