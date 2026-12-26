@@ -1,0 +1,1 @@
+- **Windows library directories can reuse the bundled snapshot.** A directory with the same relative paths and file contents as the bundled library now matches its index. An edited library still loads from disk.

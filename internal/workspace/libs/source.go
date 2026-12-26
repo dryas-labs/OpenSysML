@@ -1,3 +1,5 @@
+// Modified by DRYAS maintainers to keep disk and embedded library names identical on Windows.
+
 // Package libs loads SysML/KerML standard-library files (bundled via embed.FS
 // or overridden on disk) and maintains a persistent cache of their indexed
 // symbols. See spec section 10.
@@ -46,7 +48,7 @@ func extensionsPath(name string) (string, bool) {
 // Source yields standard-library file contents by relative path
 // (e.g. "Kernel Libraries/Kernel Data Type Library/ScalarValues.kerml").
 type Source interface {
-	// List returns the relative paths of available library files, sorted.
+	// List returns sorted, slash-separated relative paths on every platform.
 	List() []string
 	// Read returns the bytes of the named library file, or an error.
 	Read(name string) ([]byte, error)
@@ -163,10 +165,9 @@ func (s *dirSource) List() []string {
 		}
 		// Only include .kerml and .sysml files
 		if isModelFile(path) {
-			// Get relative path from base dir
 			relPath, err := filepath.Rel(s.dir, path)
 			if err == nil {
-				out = append(out, relPath)
+				out = append(out, filepath.ToSlash(relPath))
 			}
 		}
 		return nil

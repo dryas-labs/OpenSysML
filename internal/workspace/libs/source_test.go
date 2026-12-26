@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to cover portable directory library names.
 package libs
 
 import (
@@ -36,6 +37,28 @@ func TestEmbedSourceListsAndReads(t *testing.T) {
 	}
 
 	t.Logf("Found %d stdlib files", len(names))
+}
+
+func TestDirSourcePortableNames(t *testing.T) {
+	dir := t.TempDir()
+	const name = "Kernel Libraries/基础类型/Values.kerml"
+	const source = "package Values;\n"
+	path := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lib := NewDirSource(dir)
+	names := lib.List()
+	if len(names) != 1 || names[0] != name {
+		t.Fatalf("List() = %q, want [%q]", names, name)
+	}
+	data, err := lib.Read(names[0])
+	if err != nil || string(data) != source {
+		t.Fatalf("Read(%q) = %q, %v", name, data, err)
+	}
 }
 
 func TestDirSourceOverride(t *testing.T) {
