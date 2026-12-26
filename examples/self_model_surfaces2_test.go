@@ -1,3 +1,5 @@
+// Modified by DRYAS maintainers to compare repository paths with portable separators.
+
 // Copyright 2025 Open‐MBEE Foundation. All rights reserved.
 // Use of this source code is governed by the LICENSE file.
 
@@ -80,7 +82,7 @@ func TestSelfModelServiceAccessMatchesCommand(t *testing.T) {
 
 	access := service.str("accessControl")
 	requireRepoPath(t, "ModelService", "accessControl", access)
-	if filepath.Dir(access) != entrypoint {
+	if filepath.ToSlash(filepath.Dir(access)) != entrypoint {
 		t.Errorf("surfaces.sysml puts ModelService.accessControl in %s, outside %s", filepath.Dir(access), entrypoint)
 	}
 	accessSource := readRepoFile(t, access)

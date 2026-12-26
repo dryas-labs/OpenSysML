@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to build runnable Windows test commands.
 package gobuild
 
 import (
@@ -63,6 +64,9 @@ func (s *Scratch) Dir() (string, error) {
 // Build builds the package in pkgDir into the directory as name, once however often it is
 // asked for, and returns the binary's path. extra is passed to `go build`.
 func (s *Scratch) Build(name, pkgDir string, extra ...string) (string, error) {
+	if runtime.GOOS == "windows" && !strings.EqualFold(filepath.Ext(name), ".exe") {
+		name += ".exe"
+	}
 	s.mu.Lock()
 	if s.builds == nil {
 		s.builds = map[string]*build{}

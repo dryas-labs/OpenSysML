@@ -1,4 +1,6 @@
-//go:build !wasm
+//go:build unix
+
+// Modified by DRYAS maintainers to build the FIFO regression only on systems with mkfifo.
 
 package export_test
 
@@ -11,12 +13,7 @@ import (
 	"github.com/Open-MBEE/OpenSysML/internal/translate/export"
 )
 
-// A pipe or a device is a stream, not a file with contents to protect, so it is
-// written as it stands rather than replaced by a rename.
-//
-// The test lives in a file no WebAssembly build compiles: a named pipe cannot be
-// made on one, and GOOS=<target> go vet — which tests/wasm runs over both
-// WebAssembly targets — compiles every test binary it vets.
+// A pipe is a stream. Writing through it must preserve the existing pipe.
 func TestWriteFileWritesThroughAPipe(t *testing.T) {
 	t.Parallel()
 	fifo := filepath.Join(t.TempDir(), "pipe.sysml")
