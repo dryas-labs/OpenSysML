@@ -1,0 +1,1 @@
+- **Multi-file validation collects shared syntax once per prepared index revision.** Each analysis keeps its own resolution state, read tracking and edits to the collected facts.

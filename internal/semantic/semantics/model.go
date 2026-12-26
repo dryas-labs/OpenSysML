@@ -1,4 +1,4 @@
-// Modified by DRYAS maintainers to preserve mutually specializing feature types.
+// Modified by DRYAS maintainers for mutually specializing feature types and batch gathers.
 
 // Package semantics provides the derived semantic model that validation
 // depth-C constraint checks rely on: a specialization/typing graph (with cycle
@@ -175,7 +175,8 @@ type Model struct {
 	aboutShared *AboutIndex
 	// docGathers holds what the workspace-wide indexes are built from, per
 	// document (gather.go); nil until first needed.
-	docGathers map[string]*docGather
+	docGathers   map[string]*docGather
+	batchGathers *BatchGathers
 	// layoutSites memoizes the DiagramLayout annotations of each element, and
 	// declSymbols the symbol each declaration under a scope registers (layout.go).
 	layoutSites map[*symbols.Symbol][]*LayoutSite

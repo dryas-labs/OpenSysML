@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to identify one index revision across recording views.
 package symbols
 
 import "slices"
@@ -250,6 +251,21 @@ func (idx *Index) readsKept() bool {
 // SetReadRecorder installs the recorder the index's reads report to, or none.
 func (idx *Index) SetReadRecorder(r ReadRecorder) {
 	idx.reads = r
+}
+
+// IndexRevision identifies one generation of one index, including its recording views.
+type IndexRevision struct {
+	index  *indexGeneration
+	number uint64
+}
+
+// Revision distinguishes independent indexes even when their write counts match.
+// A nil or uninitialized index has no usable revision.
+func (idx *Index) Revision() IndexRevision {
+	if idx == nil || idx.generation == nil {
+		return IndexRevision{}
+	}
+	return IndexRevision{idx.generation, idx.Generation()}
 }
 
 // Recording returns a view of the index whose reads report to r: the same

@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to share batch syntax with regular and recording analyses.
 package kit
 
 import (
@@ -94,6 +95,8 @@ func (c *Context) TreesRequired() bool { return c != nil && c.treesRequired }
 // Batch is what a batch of analyses computes once before its documents are
 // analyzed together; anything a pass would gather over every document belongs here.
 type Batch struct {
+	// Syntax holds per-document facts for a prepared, read-only index.
+	Syntax *semantics.BatchGathers
 	// Documents names the documents the batch analyzes, in the order asked for.
 	Documents []string
 	// Gathers is what the workspace-wide audits gather, once for the batch, on
@@ -160,6 +163,9 @@ func (c *Context) InBatch(b *Batch) {
 	if b != nil {
 		c.gathers = b.Gathers
 		c.Source = b.Source
+		if c.model != nil {
+			c.model.ShareBatchGathers(b.Syntax)
+		}
 		if b.Collisions != nil {
 			c.Resolver().ShareCollisions(b.Collisions)
 		}
@@ -264,6 +270,9 @@ func (c *Context) Model() *semantics.Model {
 			panic("kit: Context built without a model constructor")
 		}
 		c.model = c.newModel(c.Resolver())
+		if c.Batch != nil {
+			c.model.ShareBatchGathers(c.Batch.Syntax)
+		}
 		// Attach model to resolver for inheritance-aware member resolution
 		c.Resolver().SetModel(c.model)
 		if c.Source != nil {

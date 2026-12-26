@@ -1,7 +1,10 @@
+// Modified by DRYAS maintainers to collect syntactic facts once per batch.
 package semantics
 
 import (
+	"maps"
 	"sort"
+	"sync"
 
 	"github.com/Open-MBEE/OpenSysML/internal/semantic/symbols"
 	"github.com/Open-MBEE/OpenSysML/internal/syntax/ast"
@@ -103,6 +106,34 @@ func collectUnitCandidates(scope *symbols.Scope, g *docGather) {
 	}
 }
 
+// BatchGathers shares only immutable syntactic contributions. Resolving the
+// names in them and tracking those reads remain each model's responsibility.
+type BatchGathers struct {
+	revision symbols.IndexRevision
+	once     sync.Once
+	docs     map[string]*docGather
+}
+
+// NewBatchGathers binds a lazy gather to the index as prepared for the batch.
+func NewBatchGathers(idx *symbols.Index) *BatchGathers {
+	revision := idx.Revision()
+	if revision == (symbols.IndexRevision{}) {
+		return nil
+	}
+	return &BatchGathers{revision: revision}
+}
+
+// ShareBatchGathers lets an analysis reuse the batch's initial syntax walk.
+func (m *Model) ShareBatchGathers(batch *BatchGathers) {
+	if m == nil || m.docGathers != nil {
+		return
+	}
+	if batch != nil && batch.revision == (symbols.IndexRevision{}) {
+		batch = nil
+	}
+	m.batchGathers = batch
+}
+
 // gathers returns the per-document gathers, collecting them from every document
 // the index holds on first use; Regather keeps them current from then on. The
 // frozen documents' `about` usages come from the cache built when they froze.
@@ -110,20 +141,33 @@ func (m *Model) gathers() map[string]*docGather {
 	if m.docGathers != nil {
 		return m.docGathers
 	}
-	m.docGathers = map[string]*docGather{}
+	batch := m.batchGathers
+	m.batchGathers = nil
+	if batch != nil && batch.revision == m.resolver.Index().Revision() {
+		batch.once.Do(func() { batch.docs = m.collectGathers() })
+		// Regather may replace or delete entries, but never mutates a contribution.
+		m.docGathers = maps.Clone(batch.docs)
+	} else {
+		m.docGathers = m.collectGathers()
+	}
+	return m.docGathers
+}
+
+func (m *Model) collectGathers() map[string]*docGather {
+	docs := map[string]*docGather{}
 	m.resolver.Untracked(func() {
 		idx := m.resolver.Index()
 		for _, doc := range idx.Documents() {
 			if usages, cached := idx.FrozenAboutUsages(doc); cached {
-				m.docGathers[doc] = &docGather{about: usages, featuring: frozenFeaturing(idx, doc), library: true}
+				docs[doc] = &docGather{about: usages, featuring: frozenFeaturing(idx, doc), library: true}
 				continue
 			}
 			if g := m.gatherOf(doc); g != nil {
-				m.docGathers[doc] = g
+				docs[doc] = g
 			}
 		}
 	})
-	return m.docGathers
+	return docs
 }
 
 type frozenFeaturingKey string

@@ -1,3 +1,4 @@
+// Modified by DRYAS maintainers to prepare lazy batch gathers.
 package passes
 
 import (
@@ -8,6 +9,7 @@ import (
 	"github.com/Open-MBEE/OpenSysML/internal/check/passes/document"
 	"github.com/Open-MBEE/OpenSysML/internal/check/passes/identity"
 	"github.com/Open-MBEE/OpenSysML/internal/semantic/resolve"
+	"github.com/Open-MBEE/OpenSysML/internal/semantic/semantics"
 	"github.com/Open-MBEE/OpenSysML/internal/semantic/symbols"
 	"github.com/Open-MBEE/OpenSysML/internal/syntax/ast"
 	"github.com/Open-MBEE/OpenSysML/internal/syntax/diag"
@@ -176,6 +178,10 @@ func PrepareBatch(idx *symbols.Index, batch *Batch) {
 	model.SetSourceText(batch.Source)
 	for _, name := range idx.WorkspaceDocuments() {
 		linker.LinkMetadataBodies(name)
+	}
+	batch.Syntax = nil
+	if len(batch.Documents) > 1 {
+		batch.Syntax = semantics.NewBatchGathers(idx)
 	}
 }
 
